@@ -1,1 +1,99 @@
 
+# 工作流名称
+name: Website CI/CD
+
+# 触发条件
+on:
+  push:
+    branches:
+      - main
+
+  # 允许在 GitHub 网页上手动执行
+  workflow_dispatch:
+
+# 默认只允许读取仓库代码
+permissions:
+  contents: read
+
+# 防止多个部署流程同时发布
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# 定义所有任务
+jobs:
+
+  # ========================
+  # 第一阶段：CI 检查和构建
+  # ========================
+  build:
+    name: CI - Check and Build
+
+    # 使用 GitHub 提供的 Ubuntu 环境
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # 第一步：拉取仓库代码
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      # 第二步：检查网页文件
+      - name: Test website
+        run: |
+          echo "检查 index.html 文件"
+
+          test -s index.html || {
+            echo "错误：index.html 不存在或为空"
+            exit 1
+          }
+
+          grep -q "<h1>" index.html || {
+            echo "错误：网页缺少 h1 标题"
+            exit 1
+          }
+
+          echo "检查通过"
+
+      # 第三步：构建网站
+      - name: Build website
+        run: |
+          mkdir -p dist
+          cp index.html dist/
+          echo "网站构建完成"
+
+      # 第四步：上传构建产物
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./dist
+
+  # ========================
+  # 第二阶段：CD 自动部署
+  # ========================
+  deploy:
+    name: CD - Deploy Website
+
+    # 必须等待 build 成功
+    needs: build
+
+    # 使用 Ubuntu 环境
+    runs-on: ubuntu-latest
+
+    # 部署需要的权限
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+    # 指定部署环境
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+
+      # 正式部署网站
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
